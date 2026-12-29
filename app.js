@@ -259,11 +259,15 @@ function hostControls(round, action, q) {
     return;
   }
   if (action.claim) {
-    const reveal = button("Показать ответ", () => {
+    const reveal = document.createElement("button");
+    reveal.className = "secondary";
+    reveal.textContent = "Показать ответ";
+    reveal.onclick = () => {
+      const visible = $("solution").hidden;
       text("solution", "Правильный ответ — " + (keys?.[q.id] || "Загрузите ключ"));
-      show("solution", true);
-      reveal.hidden = true;
-    }, true);
+      show("solution", visible);
+      reveal.textContent = visible ? "Скрыть ответ" : "Показать ответ";
+    };
     controls.append(reveal);
     $("judge").append(
       button("Верно · +" + q.points, () => judge("correct")),
