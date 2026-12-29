@@ -1,0 +1,377 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import {
+  getAuth, onAuthStateChanged, signInAnonymously, signInWithEmailAndPassword, signOut
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import {
+  getDatabase, ref, onValue, set, runTransaction, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+import { firebaseConfig, adminUid } from "./config.js";
+import { categories, questions } from "./questions.js";
+import { lobby, turn, move, remaining, settle } from "./game.js";
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
+const gameRef = ref(db, "game");
+const keysRef = ref(db, "keys");
+const host = new URLSearchParams(location.search).has("admin");
+const $ = id => document.getElementById(id);
+const show = (id, visible) => { $(id).hidden = !visible; };
+const text = (id, value) => { $(id).textContent = value; };
+const now = () => Date.now() + offset;
+const players = () => Object.values(game?.players || {}).filter(Boolean);
+const player = id => players().find(p => p.uid === id);
+const signed = value => value > 0 ? "+" + value : String(value);
+let game, keys, uid, offset = 0, online = false, busy = false;
+let listeners = [];
+let lastRound;
+let pendingName = "";
+
+function message(value = "") {
+  text("error", value);
+  show("error", Boolean(value));
+}
+
+async function perform(action) {
+  if (busy) return;
+  busy = true;
+  message();
+  for (const b of $("room").querySelectorAll("button")) b.disabled = true;
+  try {
+    await action();
+  } catch (error) {
+    const errors = {
+      "auth/invalid-credential": "Проверьте почту и пароль ведущего.",
+      "auth/operation-not-allowed": "Включите этот способ входа в Firebase Authentication.",
+      "auth/network-request-failed": "Проверьте подключение к интернету.",
+      "auth/too-many-requests": "Слишком много попыток. Попробуйте позже.",
+      "PERMISSION_DENIED": "Действие отклонено. Проверьте очередь, время и правила Firebase."
+    };
+    message(errors[error.code] || error.message);
+  } finally {
+    busy = false;
+    render();
+  }
+}
+
+function button(label, action, secondary = false) {
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.className = secondary ? "secondary" : "";
+  b.onclick = () => perform(action);
+  return b;
+}
+
+function watch(target, update) {
+  listeners.push(onValue(target, snap => {
+    update(snap.val());
+    render();
+  }, () => message("Нет доступа к базе. Проверьте опубликованные правила Firebase и UID ведущего.")));
+}
+
+onValue(ref(db, ".info/connected"), snap => {
+  online = snap.val();
+  text("connection", online ? "В сети" : "Подключение…");
+  render();
+});
+onValue(ref(db, ".info/serverTimeOffset"), snap => { offset = snap.val() || 0; });
+
+show("adminLogin", host);
+show("playerLogin", !host);
+text("loginTitle", host ? "Вход для ведущего" : "Вход в игру");
+text("switch", host ? "Вход для игрока" : "Вход для ведущего");
+$("switch").href = host ? "./" : "?admin";
+
+onAuthStateChanged(auth, user => {
+  listeners.forEach(stop => stop());
+  listeners = [];
+  uid = undefined;
+  game = undefined;
+  keys = undefined;
+  show("room", false);
+  show("login", true);
+  if (!user) return;
+  if (host ? user.uid !== adminUid : !user.isAnonymous) {
+    if (host && !user.isAnonymous) message("Этот аккаунт не имеет прав ведущего.");
+    return;
+  }
+  uid = user.uid;
+  show("room", true);
+  show("host", host);
+  show("login", false);
+  render();
+  watch(gameRef, value => { game = value; });
+  if (host) watch(keysRef, value => { keys = value; });
+});
+
+$("adminLogin").onsubmit = event => {
+  event.preventDefault();
+  perform(async () => {
+    const result = await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
+    $("password").value = "";
+    if (result.user.uid !== adminUid) {
+      await signOut(auth);
+      throw new Error("Этот аккаунт не имеет прав ведущего.");
+    }
+  });
+};
+
+$("playerLogin").onsubmit = event => {
+  event.preventDefault();
+  perform(async () => {
+    if (!$("name").value.trim()) throw new Error("Введите имя.");
+    pendingName = $("name").value.trim();
+    if (!auth.currentUser?.isAnonymous) await signInAnonymously(auth);
+  });
+};
+
+$("logout").onclick = () => perform(async () => {
+  if (!host && player(uid) && game.status !== "finished") {
+    if (!confirm("После выхода вы потеряете доступ к своему месту. Выйти?")) return;
+  }
+  await signOut(auth);
+  pendingName = "";
+  $("name").value = "";
+});
+
+function validKeys(data) {
+  return data && Object.keys(data).length === Object.keys(questions).length &&
+    Object.keys(questions).every(id => typeof data[id] === "string" && data[id].trim());
+}
+
+$("file").onchange = () => perform(async () => {
+  const file = $("file").files[0];
+  if (!file) return;
+  $("file").value = "";
+  let data;
+  try {
+    data = JSON.parse(await file.text());
+  } catch {
+    throw new Error("Выберите файл answers.json.");
+  }
+  if (!validKeys(data)) throw new Error("Ключ должен содержать ответы на все 16 вопросов.");
+  await set(keysRef, data);
+});
+
+async function change(update) {
+  const expected = game;
+  const result = await runTransaction(gameRef, current => {
+    if (current?.status !== expected?.status || current?.round?.id !== expected?.round?.id) return;
+    return update(current);
+  }, { applyLocally: false });
+  if (!result.committed) throw new Error("Состояние игры изменилось. Проверьте табло.");
+}
+
+$("reset").onclick = () => perform(async () => {
+  if (game && !confirm("Удалить игроков, очки и историю этой игры?")) return;
+  await change(lobby);
+});
+
+async function join() {
+  const name = pendingName.trim();
+  if (!name) throw new Error("Введите имя.");
+  const slot = [1, 2, 3, 4, 5, 6].find(n => !game.players?.[n]);
+  if (!slot) return;
+  const result = await runTransaction(ref(db, "game/players/" + slot),
+    current => current ? undefined : { name, uid, score: 0 }, { applyLocally: false });
+  if (!result.committed) throw new Error("Это место заняли. Нажмите «Занять место» ещё раз.");
+}
+
+function renderLobby() {
+  const controls = $("controls");
+  text("status", "Лобби · " + players().length + " из 6");
+  if (host) {
+    if (players().length < 6) {
+      controls.textContent = "Ждём всех игроков. Для старта нужны 6 участников.";
+    } else if (validKeys(keys)) {
+      controls.append(button("Начать игру", () => {
+        const id = crypto.randomUUID();
+        return change(current => {
+          if (Object.values(current.players || {}).filter(Boolean).length !== 6) return;
+          current.status = "playing";
+          current.round = turn(current.players[1].uid, id);
+          return current;
+        });
+      }));
+    }
+  } else if (player(uid)) {
+    controls.textContent = "Вы в игре. Ждём старта от ведущего.";
+  } else if (players().length === 6) {
+    controls.textContent = "Все места заняты. Вы можете смотреть игру.";
+  } else {
+    const field = document.createElement("input");
+    field.placeholder = "Ваше имя";
+    field.setAttribute("aria-label", "Имя игрока");
+    field.maxLength = 20;
+    field.value = pendingName;
+    field.oninput = () => { pendingName = field.value; };
+    controls.append(field);
+    controls.append(button("Занять место", join));
+  }
+}
+
+async function act(field, value) {
+  const target = ref(db, "game/round/actions/" + game.round.id + "/" + field);
+  const result = await runTransaction(target, current => current === null ? value : undefined,
+    { applyLocally: false });
+  if (!result.committed) throw new Error("Другой игрок успел раньше.");
+}
+
+function renderBoard(round) {
+  const grid = $("grid");
+  grid.replaceChildren();
+  const canChoose = round?.chooser === uid && !move(round).choice;
+  for (const category of categories) {
+    const row = document.createElement("div");
+    row.className = "category";
+    const title = document.createElement("strong");
+    title.textContent = category.name;
+    row.append(title);
+    for (const { id } of category.questions) {
+      const used = game.used?.[id];
+      const b = button(used ? "✓" : questions[id].points, () => act("choice", id));
+      b.disabled = !online || !canChoose || used || busy;
+      b.classList.toggle("used", Boolean(used));
+      b.classList.toggle("selected", id === move(round).choice);
+      row.append(b);
+    }
+    grid.append(row);
+  }
+}
+
+function judge(verdict) {
+  const nextId = crypto.randomUUID();
+  return change(current => settle(current, verdict, nextId, now()));
+}
+
+function hostControls(round, action, q) {
+  const controls = $("controls");
+  if (!round.start) {
+    controls.append(button("Открыть вопрос · " + q.seconds + " с", () => change(current => {
+      if (current.round.start || move(current.round).choice !== q.id) return;
+      current.round.start = serverTimestamp();
+      current.round.duration = q.seconds * 1000;
+      return current;
+    })));
+    return;
+  }
+  if (action.answer) {
+    $("judge").append(
+      button("Верно · +" + q.points, () => judge("correct")),
+      button("Неверно · −" + q.points, () => judge("wrong"), true)
+    );
+    return;
+  }
+  const paused = Boolean(round.paused);
+  controls.append(button(paused ? "Продолжить" : "Пауза", () => change(current => {
+    const r = current.round;
+    if (move(r).answer || Boolean(r.paused) !== paused) return;
+    if (paused) {
+      r.duration += now() - r.paused;
+      delete r.paused;
+    } else {
+      if (!remaining(r, now())) return;
+      r.paused = now();
+    }
+    return current;
+  }), true));
+  controls.append(button("+10 с", () => change(current => {
+    const r = current.round;
+    if (move(r).answer) return;
+    r.duration = Math.max(r.duration, (r.paused ?? now()) - r.start) + 10000;
+    return current;
+  }), true));
+  const timeout = button(action.claim ? "Время вышло · −" + q.points : "Закрыть без баллов",
+    () => judge("timeout"));
+  timeout.id = "timeout";
+  controls.append(timeout);
+}
+
+function tick() {
+  const round = game?.round;
+  if (!round?.start) return;
+  const action = move(round);
+  const seconds = Math.ceil(remaining(round, now()) / 1000);
+  const active = seconds > 0 && !round.paused && !action.answer;
+  text("clock", action.answer ? "На проверке" : round.paused ? "Пауза · " + seconds + " с" : seconds + " с");
+  show("buzz", active && !action.claim && Boolean(player(uid)));
+  show("reply", active && action.claim === uid);
+  if ($("timeout")) $("timeout").hidden = seconds > 0 || Boolean(round.paused);
+}
+
+$("buzz").onclick = () => perform(() => act("claim", uid));
+$("reply").onsubmit = event => {
+  event.preventDefault();
+  perform(async () => {
+    const answer = $("answer").value.trim();
+    if (!answer) throw new Error("Введите ответ.");
+    await act("answer", answer);
+  });
+};
+
+function renderRound(round) {
+  const action = move(round);
+  const q = questions[action.choice];
+  text("status", q ? (round.start ? "Вопрос" : "Вопрос выбран") :
+    "Выбирает " + player(round.chooser)?.name + (uid === round.chooser ? " · ваш ход" : ""));
+  if (!q) return;
+  show("question", true);
+  text("topic", q.category + " · " + q.points + " баллов");
+  text("prompt", round.start || host ? q.text : "Ждём, пока ведущий откроет вопрос.");
+  text("clock", q.seconds + " с");
+  show("solution", host);
+  if (host) text("solution", "Правильный ответ — " + (keys?.[q.id] || "Загрузите ключ"));
+  text("claim", action.claim ? "Отвечает " + player(action.claim)?.name : "");
+  show("submitted", Boolean(action.answer));
+  text("submitted", action.answer ? "Ответ игрока — " + action.answer : "");
+  show("buzz", false);
+  show("reply", false);
+  if (host) hostControls(round, action, q);
+  tick();
+}
+
+function render() {
+  if (!uid) return;
+  text("role", host ? "Ведущий" : player(uid)?.name || "Игрок");
+  text("keyStatus", validKeys(keys) ? "Ключ загружен" : "Выберите answers.json");
+  text("reset", game ? "Новое лобби" : "Создать лобби");
+  $("controls").replaceChildren();
+  $("judge").replaceChildren();
+  show("question", false);
+  show("board", game?.status === "playing");
+  const scores = $("scores");
+  scores.replaceChildren();
+  for (const p of players().sort((a, b) => b.score - a.score)) {
+    const item = document.createElement("div");
+    item.classList.toggle("mine", p.uid === uid);
+    const name = document.createElement("span");
+    name.textContent = p.name;
+    const points = document.createElement("strong");
+    points.textContent = p.score;
+    item.append(name, points);
+    scores.append(item);
+  }
+  const last = game?.last;
+  text("last", last ? last.name + " · " + signed(last.delta) + " · " + questions[last.choice].category : "");
+  if (!game) text("status", host ? "Создайте лобби" : "Ждём, пока ведущий создаст лобби.");
+  else if (game.status === "lobby") renderLobby();
+  else if (game.status === "finished") {
+    const best = Math.max(...players().map(p => p.score));
+    const winners = players().filter(p => p.score === best);
+    text("status", "Игра завершена · " + (winners.length > 1 ? "Ничья" : "Победитель") +
+      " — " + winners.map(p => p.name).join(", "));
+  } else {
+    if (lastRound !== game.round.id) {
+      lastRound = game.round.id;
+      $("answer").value = "";
+      message();
+    }
+    renderRound(game.round);
+    renderBoard(game.round);
+  }
+  for (const b of $("room").querySelectorAll("button:not(.category button):not(#logout)")) {
+    b.disabled = busy || !online;
+  }
+}
+
+setInterval(tick, 200);
