@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#081b36">
+  <title>Битва умов 2027 · Полная игра</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Битва умов <span>2027</span></h1>
+      <div id="connection" role="status">Подключение…</div>
+    </header>
+    <p id="error" role="alert" hidden></p>
+    <section id="login" hidden>
+      <h2 id="loginTitle">Вход в игру</h2>
+      <form id="playerLogin">
+        <label>Имя игрока<input id="name" maxlength="20" required autocomplete="nickname"></label>
+        <button>Присоединиться</button>
+      </form>
+      <form id="adminLogin" hidden>
+        <label>Почта<input id="email" type="email" required autocomplete="username"></label>
+        <label>Пароль<input id="password" type="password" required autocomplete="current-password"></label>
+        <button>Войти</button>
+      </form>
+      <a id="switch" href="?admin">Вход для ведущего</a>
+    </section>
+    <div id="room" hidden>
+      <div class="bar"><strong id="role"></strong><button id="logout" class="secondary">Выйти</button></div>
+      <section id="host" hidden>
+        <h2>Панель ведущего</h2>
+        <div class="bar">
+          <label id="upload">Ключ ответов<input id="file" type="file" accept=".json,application/json"></label>
+          <span id="keyStatus"></span>
+          <button id="reset" class="secondary">Новое лобби</button>
+        </div>
+      </section>
+      <section id="stage">
+        <h2 id="status" aria-live="polite"></h2>
+        <div id="controls"></div>
+        <div id="question" hidden>
+          <div class="bar"><strong id="topic"></strong><span id="clock"></span></div>
+          <h2 id="prompt"></h2>
+          <img id="picture" alt="Иллюстрация к вопросу" hidden>
+          <p id="solution" hidden></p>
+          <p id="claim"></p>
+          <button id="buzz" hidden>Знаю ответ!</button>
+          <div id="judge"></div>
+        </div>
+        <p id="last"></p>
+      </section>
+      <section>
+        <h2>Счёт</h2>
+        <div id="scores"></div>
+      </section>
+      <section id="board" hidden>
+        <h2 id="progress">Выбор вопроса</h2>
+        <div id="grid"></div>
+      </section>
+    </div>
+    <a id="credits" href="./credits.html" hidden>Источники иллюстраций</a>
+  </main>
+  <noscript>Для игры включите JavaScript.</noscript>
+</body>
+</html>
