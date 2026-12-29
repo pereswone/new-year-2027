@@ -181,15 +181,18 @@ function renderLobby() {
   const controls = $("controls");
   text("status", "Лобби · " + players().length + " из 6");
   if (host) {
-    if (players().length < 6) {
-      controls.textContent = "Ждём всех игроков. Для старта нужны 6 участников.";
+    const count = players().length;
+    if (!count) {
+      controls.textContent = "Ждём первого игрока. Для теста достаточно одного, для игры нужны от двух до шести.";
     } else if (validKeys(keys)) {
-      controls.append(button("Начать игру", () => {
+      const label = count === 1 ? "Начать тест с одним игроком" : "Начать игру";
+      controls.append(button(label, () => {
         const id = crypto.randomUUID();
         return change(current => {
-          if (Object.values(current.players || {}).filter(Boolean).length !== 6) return;
+          const participants = Object.values(current.players || {}).filter(Boolean);
+          if (participants.length !== count || count > 6) return;
           current.status = "playing";
-          current.round = turn(current.players[1].uid, id);
+          current.round = turn(participants[0].uid, id);
           return current;
         });
       }));
