@@ -56,15 +56,15 @@ button:disabled { cursor: default; opacity: .7; }
 button:not(:disabled):hover { filter: brightness(1.12); }
 button:focus-visible, input:focus-visible { outline: 3px solid #77d9fc; outline-offset: 3px; }
 .secondary { background: #1c3b60; color: #fff; border-color: #577596; }
-#role, #claim, #submitted { overflow-wrap: anywhere; }
+#role, #claim { overflow-wrap: anywhere; }
 #role { max-width: 60%; }
 #error { color: #ffcece; background: #5a2437; border-radius: 12px; padding: .85rem; margin-bottom: 1rem; }
-#controls input, #reply label { flex: 1 1 12rem; }
+#controls input { flex: 1 1 12rem; }
 #question { margin-top: 1rem; }
 #clock { font-size: 1.4rem; font-variant-numeric: tabular-nums; font-weight: 700; }
 #prompt { font-size: clamp(1.2rem, 3vw, 1.65rem); margin: .6rem 0; }
-#claim, #solution, #submitted, #last { margin-top: .6rem; }
-#reply, #judge, #buzz { margin-top: 1rem; }
+#claim, #solution, #last { margin-top: .6rem; }
+#judge, #buzz { margin-top: 1rem; }
 #buzz { width: 100%; min-height: 62px; font-size: 1.15rem; }
 #scores { display: grid; gap: .5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #scores div {
@@ -98,6 +98,6 @@ button:focus-visible, input:focus-visible { outline: 3px solid #77d9fc; outline-
   #grid { gap: .9rem; }
   #connection { font-size: .8rem; }
   #scores div { font-size: .9rem; }
-  #reply button, #judge button { flex-grow: 1; }
+  #judge button { flex-grow: 1; }
   #upload { width: 100%; }
 }

@@ -258,17 +258,24 @@ function hostControls(round, action, q) {
     })));
     return;
   }
-  if (action.answer) {
+  if (action.claim) {
+    const reveal = button("Показать ответ", () => {
+      text("solution", "Правильный ответ — " + (keys?.[q.id] || "Загрузите ключ"));
+      show("solution", true);
+      reveal.hidden = true;
+    }, true);
+    controls.append(reveal);
     $("judge").append(
       button("Верно · +" + q.points, () => judge("correct")),
-      button("Неверно · −" + q.points, () => judge("wrong"), true)
+      button("Неверно · −" + q.points, () => judge("wrong"), true),
+      button("Нет ответа · −" + q.points, () => judge("wrong"), true)
     );
     return;
   }
   const paused = Boolean(round.paused);
   controls.append(button(paused ? "Продолжить" : "Пауза", () => change(current => {
     const r = current.round;
-    if (move(r).answer || Boolean(r.paused) !== paused) return;
+    if (move(r).claim || Boolean(r.paused) !== paused) return;
     if (paused) {
       r.duration += now() - r.paused;
       delete r.paused;
@@ -280,11 +287,11 @@ function hostControls(round, action, q) {
   }), true));
   controls.append(button("+10 с", () => change(current => {
     const r = current.round;
-    if (move(r).answer) return;
+    if (move(r).claim) return;
     r.duration = Math.max(r.duration, (r.paused ?? now()) - r.start) + 10000;
     return current;
   }), true));
-  const timeout = button(action.claim ? "Время вышло · −" + q.points : "Закрыть без баллов",
+  const timeout = button("Закрыть без баллов",
     () => judge("timeout"));
   timeout.id = "timeout";
   controls.append(timeout);
@@ -295,22 +302,13 @@ function tick() {
   if (!round?.start) return;
   const action = move(round);
   const seconds = Math.ceil(remaining(round, now()) / 1000);
-  const active = seconds > 0 && !round.paused && !action.answer;
-  text("clock", action.answer ? "На проверке" : round.paused ? "Пауза · " + seconds + " с" : seconds + " с");
-  show("buzz", active && !action.claim && Boolean(player(uid)));
-  show("reply", active && action.claim === uid);
+  const active = seconds > 0 && !round.paused && !action.claim;
+  text("clock", action.claim ? "Устный ответ" : round.paused ? "Пауза · " + seconds + " с" : seconds + " с");
+  show("buzz", active && Boolean(player(uid)) && !round.tried?.[uid]);
   if ($("timeout")) $("timeout").hidden = seconds > 0 || Boolean(round.paused);
 }
 
 $("buzz").onclick = () => perform(() => act("claim", uid));
-$("reply").onsubmit = event => {
-  event.preventDefault();
-  perform(async () => {
-    const answer = $("answer").value.trim();
-    if (!answer) throw new Error("Введите ответ.");
-    await act("answer", answer);
-  });
-};
 
 function renderRound(round) {
   const action = move(round);
@@ -322,13 +320,10 @@ function renderRound(round) {
   text("topic", q.category + " · " + q.points + " баллов");
   text("prompt", round.start || host ? q.text : "Ждём, пока ведущий откроет вопрос.");
   text("clock", q.seconds + " с");
-  show("solution", host);
-  if (host) text("solution", "Правильный ответ — " + (keys?.[q.id] || "Загрузите ключ"));
-  text("claim", action.claim ? "Отвечает " + player(action.claim)?.name : "");
-  show("submitted", Boolean(action.answer));
-  text("submitted", action.answer ? "Ответ игрока — " + action.answer : "");
+  show("solution", false);
+  const speaker = action.claim === uid ? "Ваше слово! Ответьте вслух." : "Слово у " + player(action.claim)?.name;
+  text("claim", action.claim ? speaker : round.tried?.[uid] ? "Вы уже отвечали на этот вопрос." : "");
   show("buzz", false);
-  show("reply", false);
   if (host) hostControls(round, action, q);
   tick();
 }
@@ -366,7 +361,6 @@ function render() {
   } else {
     if (lastRound !== game.round.id) {
       lastRound = game.round.id;
-      $("answer").value = "";
       message();
     }
     renderRound(game.round);

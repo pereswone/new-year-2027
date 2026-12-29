@@ -18,12 +18,12 @@ export function remaining(round, now) {
 
 export function settle(game, verdict, nextId, now) {
   const round = game.round;
-  const { choice, claim, answer } = move(round);
+  const { choice, claim } = move(round);
   const question = questions[choice];
   if (!question || !round.start || game.used?.[choice]) return;
   if (verdict === "timeout") {
-    if (answer || round.paused || remaining(round, now) > 0) return;
-  } else if (!answer || !claim || !["correct", "wrong"].includes(verdict)) {
+    if (claim || round.paused || remaining(round, now) > 0) return;
+  } else if (!claim || !["correct", "wrong"].includes(verdict)) {
     return;
   }
 
@@ -31,9 +31,22 @@ export function settle(game, verdict, nextId, now) {
   if (claim && !player) return;
   const delta = player ? (verdict === "correct" ? question.points : -question.points) : 0;
   if (player) player.score += delta;
+  game.last = { choice, delta, name: player?.name || "Без перехвата" };
+  if (verdict === "wrong") {
+    const tried = { ...round.tried, [claim]: true };
+    if (Object.values(game.players).some(p => p && !tried[p.uid])) {
+      game.round = {
+        ...turn(round.chooser, nextId),
+        actions: { [nextId]: { choice } },
+        tried,
+        start: { ".sv": "timestamp" },
+        duration: question.seconds * 1000
+      };
+      return game;
+    }
+  }
   game.used ??= {};
   game.used[choice] = true;
-  game.last = { choice, delta, name: player?.name || "Без перехвата" };
   if (Object.keys(game.used).length === Object.keys(questions).length) {
     game.status = "finished";
     delete game.round;
