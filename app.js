@@ -369,6 +369,7 @@ function render() {
     renderRound(game.round);
     renderBoard(game.round);
   }
+  $("logout").disabled = busy;
   for (const b of $("room").querySelectorAll("button:not(.category button):not(#logout)")) {
     b.disabled = busy || !online;
   }
