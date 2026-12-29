@@ -24,6 +24,7 @@ const player = id => players().find(p => p.uid === id);
 const signed = value => value > 0 ? "+" + value : String(value);
 let game, keys, uid, offset = 0, online = false, busy = false;
 let listeners = [];
+let stopGame;
 let lastRound;
 let pendingName = "";
 
@@ -69,10 +70,24 @@ function watch(target, update) {
   }, () => message("Нет доступа к базе. Проверьте опубликованные правила Firebase и UID ведущего.")));
 }
 
+function syncGame() {
+  stopGame?.();
+  stopGame = undefined;
+  game = undefined;
+  if (uid && online) {
+    stopGame = onValue(gameRef, snap => {
+      game = snap.val();
+      if (game?.round && move(game.round).claim) message();
+      render();
+    }, () => message("Нет доступа к базе. Проверьте опубликованные правила Firebase и UID ведущего."));
+  }
+  render();
+}
+
 onValue(ref(db, ".info/connected"), snap => {
   online = snap.val();
   text("connection", online ? "В сети" : "Подключение…");
-  render();
+  syncGame();
 });
 onValue(ref(db, ".info/serverTimeOffset"), snap => { offset = snap.val() || 0; });
 
@@ -86,6 +101,8 @@ onAuthStateChanged(auth, user => {
   listeners.forEach(stop => stop());
   listeners = [];
   uid = undefined;
+  stopGame?.();
+  stopGame = undefined;
   game = undefined;
   keys = undefined;
   show("room", false);
@@ -99,8 +116,7 @@ onAuthStateChanged(auth, user => {
   show("room", true);
   show("host", host);
   show("login", false);
-  render();
-  watch(gameRef, value => { game = value; });
+  syncGame();
   if (host) watch(keysRef, value => { keys = value; });
 });
 
@@ -214,10 +230,11 @@ function renderLobby() {
 }
 
 async function act(field, value) {
-  const target = ref(db, "game/round/actions/" + game.round.id + "/" + field);
+  const roundId = game.round.id;
+  const target = ref(db, "game/round/actions/" + roundId + "/" + field);
   const result = await runTransaction(target, current => current === null ? value : undefined,
     { applyLocally: false });
-  if (!result.committed) throw new Error("Другой игрок успел раньше.");
+  if (!result.committed && game?.round?.id === roundId && !move(game.round)[field]) syncGame();
 }
 
 function renderBoard(round) {
@@ -317,16 +334,26 @@ $("buzz").onclick = () => perform(() => act("claim", uid));
 function renderRound(round) {
   const action = move(round);
   const q = questions[action.choice];
-  text("status", q ? (round.start ? "Вопрос" : "Вопрос выбран") :
-    "Выбирает " + player(round.chooser)?.name + (uid === round.chooser ? " · ваш ход" : ""));
+  const activeUid = action.claim || (!q && round.chooser);
+  const status = $("status");
+  if (activeUid) {
+    status.className = action.claim ? "speaking" : "choosing";
+    text("status", (action.claim ? "Отвечает " : "Выбирает вопрос ") + player(activeUid)?.name);
+    if (uid === activeUid) {
+      const hint = document.createElement("span");
+      hint.textContent = action.claim ? "Ваше слово! Ответьте вслух." : "Ваш ход. Выберите клетку.";
+      status.append(hint);
+    }
+  } else {
+    text("status", round.start ? "Вопрос" : "Вопрос выбран");
+  }
   if (!q) return;
   show("question", true);
   text("topic", q.category + " · " + q.points + " баллов");
   text("prompt", round.start || host ? q.text : "Ждём, пока ведущий откроет вопрос.");
   text("clock", q.seconds + " с");
   show("solution", false);
-  const speaker = action.claim === uid ? "Ваше слово! Ответьте вслух." : "Слово у " + player(action.claim)?.name;
-  text("claim", action.claim ? speaker : round.tried?.[uid] ? "Вы уже отвечали на этот вопрос." : "");
+  text("claim", !action.claim && round.tried?.[uid] ? "Вы уже отвечали на этот вопрос." : "");
   show("buzz", false);
   if (host) hostControls(round, action, q);
   tick();
@@ -334,28 +361,39 @@ function renderRound(round) {
 
 function render() {
   if (!uid) return;
-  text("role", host ? "Ведущий" : player(uid)?.name || "Игрок");
+  text("role", host ? "Ведущий" : player(uid) ? "Вы · " + player(uid).name : "Игрок");
   text("keyStatus", validKeys(keys) ? "Ключ загружен" : "Выберите answers.json");
   text("reset", game ? "Новое лобби" : "Создать лобби");
   $("controls").replaceChildren();
   $("judge").replaceChildren();
+  $("status").className = "";
   show("question", false);
   show("board", game?.status === "playing");
   const scores = $("scores");
   scores.replaceChildren();
+  const round = game?.round;
+  const action = move(round);
   for (const p of players().sort((a, b) => b.score - a.score)) {
     const item = document.createElement("div");
     item.classList.toggle("mine", p.uid === uid);
     const name = document.createElement("span");
     name.textContent = p.name;
+    const speaking = p.uid === action.claim;
+    if (speaking || (!action.choice && p.uid === round?.chooser)) {
+      item.classList.add(speaking ? "speaking" : "choosing");
+      const label = document.createElement("small");
+      label.textContent = speaking ? "Отвечает" : "Выбирает";
+      name.append(label);
+    }
     const points = document.createElement("strong");
     points.textContent = p.score;
     item.append(name, points);
     scores.append(item);
   }
   const last = game?.last;
-  text("last", last ? last.name + " · " + signed(last.delta) + " · " + questions[last.choice].category : "");
-  if (!game) text("status", host ? "Создайте лобби" : "Ждём, пока ведущий создаст лобби.");
+  text("last", last ? "Прошлый результат · " + last.name + " · " + signed(last.delta) + " · " + questions[last.choice].category : "");
+  if (game === undefined) text("status", online ? "Сверяем состояние игры…" : "Нет связи. Ждём подключения…");
+  else if (!game) text("status", host ? "Создайте лобби" : "Ждём, пока ведущий создаст лобби.");
   else if (game.status === "lobby") renderLobby();
   else if (game.status === "finished") {
     const best = Math.max(...players().map(p => p.score));
@@ -372,7 +410,7 @@ function render() {
   }
   $("logout").disabled = busy;
   for (const b of $("room").querySelectorAll("button:not(.category button):not(#logout)")) {
-    b.disabled = busy || !online;
+    b.disabled = busy || !online || game === undefined;
   }
 }
 

@@ -80,6 +80,33 @@ button:focus-visible, input:focus-visible { outline: 3px solid #77d9fc; outline-
 }
 #scores .mine { border-color: var(--gold); }
 #scores strong { color: var(--gold); }
+#status.speaking, #status.choosing {
+  padding: .8rem 1rem;
+  border-radius: 12px;
+  color: #07162b;
+  font-size: clamp(1.35rem, 4vw, 2rem);
+  line-height: 1.25;
+}
+#status.speaking { background: var(--gold); }
+#status.choosing { background: #88e4ff; }
+#status span {
+  display: block;
+  margin-top: .35rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+#scores .speaking, #scores .choosing {
+  border: 2px solid currentColor;
+  font-weight: 700;
+}
+#scores .speaking { color: var(--gold); background: #3d301d; }
+#scores .choosing { color: #88e4ff; background: #103751; }
+#scores small {
+  display: block;
+  font-size: .82rem;
+}
+#scores .choosing strong { color: inherit; }
+#claim:empty, #last:empty { display: none; }
 #grid { display: grid; gap: .6rem; }
 .category {
   display: grid;
