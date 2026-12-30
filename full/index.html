@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#081b36">
   <title>Битва умов 2027 · Полная игра</title>
   <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=3"></script>
 </head>
 <body>
   <main>
@@ -25,6 +25,8 @@
         <label>Почта<input id="email" type="email" required autocomplete="username"></label>
         <label>Пароль<input id="password" type="password" required autocomplete="current-password"></label>
         <button>Войти</button>
+        <button type="button" id="recover" class="secondary">Забыли пароль?</button>
+        <p id="recoveryStatus" role="status" hidden></p>
       </form>
       <a id="switch" href="?admin">Вход для ведущего</a>
     </section>

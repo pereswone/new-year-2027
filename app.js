@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import {
-  getAuth, onAuthStateChanged, signInAnonymously, signInWithEmailAndPassword, signOut
+  getAuth, onAuthStateChanged, sendPasswordResetEmail, signInAnonymously, signInWithEmailAndPassword, signOut
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import {
   getDatabase, ref, onValue, set, runTransaction, serverTimestamp
@@ -42,10 +42,12 @@ async function perform(action) {
     await action();
   } catch (error) {
     const errors = {
-      "auth/invalid-credential": "Проверьте почту и пароль ведущего.",
+      "auth/invalid-credential": "Проверьте почту и пароль ведущего. Если забыли пароль, нажмите «Забыли пароль?».",
       "auth/operation-not-allowed": "Включите этот способ входа в Firebase Authentication.",
       "auth/network-request-failed": "Проверьте подключение к интернету.",
-      "auth/too-many-requests": "Слишком много попыток. Попробуйте позже.",
+      "auth/too-many-requests": host
+        ? "Firebase временно ограничил вход. Для восстановления пароля нажмите «Забыли пароль?». Если письмо не отправляется, повторите позже."
+        : "Вход временно ограничен. Попробуйте позже.",
       "PERMISSION_DENIED": "Действие отклонено. Проверьте очередь, время и правила Firebase."
     };
     message(errors[error.code] || error.message);
@@ -120,8 +122,23 @@ onAuthStateChanged(auth, user => {
   if (host) watch(keysRef, value => { keys = value; });
 });
 
+$("recover").onclick = () => perform(async () => {
+  const email = $("email");
+  show("recoveryStatus", false);
+  if (!email.reportValidity()) return;
+  $("recover").disabled = true;
+  try {
+    await sendPasswordResetEmail(auth, email.value.trim());
+    text("recoveryStatus", "Если эта почта зарегистрирована, на неё придёт ссылка для смены пароля. Проверьте также папку «Спам».");
+    show("recoveryStatus", true);
+  } finally {
+    $("recover").disabled = false;
+  }
+});
+
 $("adminLogin").onsubmit = event => {
   event.preventDefault();
+  show("recoveryStatus", false);
   perform(async () => {
     const result = await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
     $("password").value = "";
