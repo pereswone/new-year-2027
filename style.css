@@ -79,6 +79,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid #77d9fc; outline-
   overflow-wrap: anywhere;
 }
 #scores .mine { border-color: var(--gold); }
+#scores div:has(.player-controls) { flex-wrap: wrap; }
+.player-controls { display: grid; gap: .4rem; width: 100%; }
+.player-controls button { padding: .4rem; font-size: .9rem; }
 #scores strong { color: var(--gold); }
 #status.speaking, #status.choosing {
   padding: .8rem 1rem;

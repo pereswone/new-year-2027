@@ -491,6 +491,38 @@ function renderFinal() {
   tick();
 }
 
+function playerControls(p) {
+  const controls = document.createElement("aside");
+  controls.className = "player-controls";
+  controls.append(button("Изменить счёт", () => {
+    const value = prompt("Новый счёт игрока «" + p.name + "» в баллах", String(p.score));
+    if (value === null) return;
+    const score = Number(value);
+    if (!/^[+-]?\d+$/.test(value.trim()) || !Number.isSafeInteger(score)) {
+      throw new Error("Введите целое число баллов.");
+    }
+    if (score === p.score) return;
+    return change(current => {
+      const target = Object.values(current.players || {}).find(item => item?.uid === p.uid);
+      if (!target || target.score !== p.score) return;
+      target.score = score;
+      return current;
+    });
+  }, true));
+  if (game.status === "lobby") {
+    controls.append(button("Удалить из лобби", () => {
+      if (!confirm("Удалить «" + p.name + "» из лобби? Место освободится.")) return;
+      return change(current => {
+        const slot = Object.keys(current.players || {}).find(key => current.players[key]?.uid === p.uid);
+        if (current.status !== "lobby" || !slot) return;
+        delete current.players[slot];
+        return current;
+      });
+    }, true));
+  }
+  return controls;
+}
+
 function render() {
   if (!uid) return;
   text("role", host ? "Ведущий" : player(uid) ? "Вы · " + player(uid).name : "Игрок");
@@ -527,6 +559,7 @@ function render() {
       name.append(used);
     }
     item.append(name, points);
+    if (host && ["lobby", "playing", "finished"].includes(game.status)) item.append(playerControls(p));
     scores.append(item);
   }
   const last = game?.last;
