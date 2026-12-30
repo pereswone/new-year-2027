@@ -2,11 +2,11 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#081b36">
   <title>Битва умов 2027 · Полная игра</title>
-  <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./app.js?v=4"></script>
+  <link rel="stylesheet" href="./style.css?v=5">
+  <script type="module" src="./app.js?v=5"></script>
 </head>
 <body>
   <main>
@@ -54,12 +54,15 @@
         </div>
         <p id="last"></p>
       </section>
-      <section>
+      <section id="standings">
         <h2>Счёт</h2>
         <div id="scores"></div>
       </section>
       <section id="board" hidden>
         <h2 id="progress">Выбор вопроса</h2>
+        <label id="topicPicker">Категория
+          <select id="categorySelect"></select>
+        </label>
         <div id="grid"></div>
       </section>
     </div>

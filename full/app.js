@@ -15,6 +15,7 @@ const db = getDatabase(app);
 const gameRef = ref(db, "cup");
 const keysRef = ref(db, "cupKeys");
 const host = new URLSearchParams(location.search).has("admin");
+document.body.classList.toggle("host-view", host);
 const $ = id => document.getElementById(id);
 const show = (id, visible) => { $(id).hidden = !visible; };
 const text = (id, value) => { $(id).textContent = value; };
@@ -260,14 +261,28 @@ async function act(field, value) {
   if (!result.committed && game?.round?.id === roundId && !move(game.round)[field]) syncGame();
 }
 
+const categorySelect = $("categorySelect");
+categorySelect.onchange = () => {
+  for (const row of $("grid").children) {
+    row.classList.toggle("active-category", row.dataset.category === categorySelect.value);
+  }
+};
+
 function renderBoard(round) {
   text("progress", "Выбор вопроса · " + Object.keys(game.used || {}).length + " из 100 сыграно");
   const grid = $("grid");
+  const selected = categorySelect.value;
+  categorySelect.replaceChildren();
   grid.replaceChildren();
   const canChoose = round?.chooser === uid && !move(round).choice;
   for (const category of categories) {
+    const available = category.questions.filter(q => !game.used?.[q.id]).length;
+    const option = new Option(category.name + " · " + available + " из 10", category.name);
+    option.disabled = !available;
+    categorySelect.add(option);
     const row = document.createElement("div");
     row.className = "category";
+    row.dataset.category = category.name;
     const title = document.createElement("strong");
     title.textContent = category.name;
     row.append(title);
@@ -282,6 +297,10 @@ function renderBoard(round) {
     }
     grid.append(row);
   }
+  if (Array.from(categorySelect.options).some(o => o.value === selected && !o.disabled)) {
+    categorySelect.value = selected;
+  }
+  categorySelect.onchange();
 }
 
 function judge(verdict) {
@@ -492,8 +511,11 @@ function renderFinal() {
 }
 
 function playerControls(p) {
-  const controls = document.createElement("aside");
+  const controls = document.createElement("details");
   controls.className = "player-controls";
+  const menu = document.createElement("summary");
+  menu.textContent = "Управление";
+  controls.append(menu);
   controls.append(button("Изменить счёт", () => {
     const value = prompt("Новый счёт игрока «" + p.name + "» в баллах", String(p.score));
     if (value === null) return;
@@ -525,6 +547,10 @@ function playerControls(p) {
 
 function render() {
   if (!uid) return;
+  const openingQuestion = !document.body.classList.contains("question-open") && move(game?.round).choice;
+  document.body.dataset.phase = game?.status || "loading";
+  document.body.classList.toggle("question-open", Boolean(move(game?.round).choice));
+  if (openingQuestion) window.scrollTo(0, 0);
   text("role", host ? "Ведущий" : player(uid) ? "Вы · " + player(uid).name : "Игрок");
   text("keyStatus", validKeys(keys) ? "Ключ загружен" : "Выберите full-answers.json");
   text("reset", game ? "Новое лобби" : "Создать лобби");
