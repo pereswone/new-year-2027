@@ -1,6 +1,6 @@
 import { questions } from "./questions.js";
 
-export const teams = ["1", "2", "3"];
+export const teams = ["1", "2", "3", "4", "5"];
 
 export function members(game, team) {
   return Object.entries(game?.players || {}).filter(([slot, player]) => player && slot[0] === team);

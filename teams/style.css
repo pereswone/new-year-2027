@@ -67,7 +67,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #77d9fc; outline-
 #judge, #buzz { margin-top: 1rem; }
 #buzz { width: 100%; min-height: 62px; font-size: 1.15rem; }
 
-#scores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+#scores { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .75rem; }
 #scores article { border: 1px solid var(--border); background: #0a1e39; border-radius: 14px; padding: 1rem; }
 #scores article.active { border: 2px solid #88e4ff; background: #123954; }
 #scores article.mine h2 { color: #88e4ff; }

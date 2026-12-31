@@ -7,7 +7,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
 import { firebaseConfig, adminUid } from "../config.js";
 import { categories, questions } from "./questions.js";
-import { teams, members, activeTeams, title, choice, start, grade, finish } from "./game.js?v=2";
+import { teams, members, activeTeams, title, choice, start, grade, finish } from "./game.js?v=3";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
