@@ -7,7 +7,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
 import { firebaseConfig, adminUid } from "../config.js";
 import { categories, questions } from "./questions.js";
-import { teams, members, activeTeams, title, choice, start, grade } from "./game.js";
+import { teams, members, activeTeams, title, choice, start, grade, finish } from "./game.js?v=2";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -366,6 +366,11 @@ function render() {
       text("status", "Выбирает " + title(game, game.turn));
       renderBoard();
     }
+    if (host) $("controls").append(button("Завершить игру", () => {
+      if (confirm("Завершить игру сейчас? Текущий счёт станет итоговым. Открытый вопрос не будет засчитан.")) {
+        return change(finish);
+      }
+    }, true));
   }
   if (game.status === "finished") {
     const active = activeTeams(game);

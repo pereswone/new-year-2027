@@ -27,6 +27,16 @@ export function start(game, id) {
   return game;
 }
 
+export function finish(game) {
+  if (game.status !== "playing") return;
+  game.status = "finished";
+  delete game.turn;
+  delete game.round;
+  delete game.picks;
+  delete game.answer;
+  return game;
+}
+
 export function grade(game, verdict, id) {
   const question = questions[choice(game)];
   if (game.status !== "playing" || !question || !game.answer || game.used?.[question.id]) return;
@@ -40,9 +50,7 @@ export function grade(game, verdict, id) {
   delete game.answer;
   delete game.picks;
   if (Object.keys(questions).every(key => game.used[key])) {
-    game.status = "finished";
-    delete game.turn;
-    delete game.round;
+    return finish(game);
   } else {
     const active = activeTeams(game);
     game.turn = active[(active.indexOf(game.turn) + 1) % active.length];
