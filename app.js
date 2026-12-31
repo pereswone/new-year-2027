@@ -14,6 +14,7 @@ const auth = getAuth(app);
 const db = getDatabase(app);
 const gameRef = ref(db, "game");
 const keysRef = ref(db, "keys");
+const slots = [1, 2, 3, 4, 5, 6, 7, 8];
 const host = new URLSearchParams(location.search).has("admin");
 const $ = id => document.getElementById(id);
 const show = (id, visible) => { $(id).hidden = !visible; };
@@ -203,7 +204,7 @@ $("reset").onclick = () => perform(async () => {
 async function join() {
   const name = pendingName.trim();
   if (!name) throw new Error("Введите имя.");
-  const slot = [1, 2, 3, 4, 5, 6].find(n => !game.players?.[n]);
+  const slot = slots.find(n => !game.players?.[n]);
   if (!slot) return;
   const result = await runTransaction(ref(db, "game/players/" + slot),
     current => current ? undefined : { name, uid, score: 0 }, { applyLocally: false });
@@ -212,18 +213,18 @@ async function join() {
 
 function renderLobby() {
   const controls = $("controls");
-  text("status", "Лобби · " + players().length + " из 6");
+  text("status", "Лобби · " + players().length + " из " + slots.length);
   if (host) {
     const count = players().length;
     if (!count) {
-      controls.textContent = "Ждём первого игрока. Для теста достаточно одного, для игры нужны от двух до шести.";
+      controls.textContent = "Ждём первого игрока. Для теста достаточно одного, для игры нужны от двух до восьми.";
     } else if (validKeys(keys)) {
       const label = count === 1 ? "Начать тест с одним игроком" : "Начать игру";
       controls.append(button(label, () => {
         const id = crypto.randomUUID();
         return change(current => {
           const participants = Object.values(current.players || {}).filter(Boolean);
-          if (participants.length !== count || count > 6) return;
+          if (participants.length !== count || count > slots.length) return;
           current.status = "playing";
           current.round = turn(participants[0].uid, id);
           return current;
@@ -232,7 +233,7 @@ function renderLobby() {
     }
   } else if (player(uid)) {
     controls.textContent = "Вы в игре. Ждём старта от ведущего.";
-  } else if (players().length === 6) {
+  } else if (players().length >= slots.length) {
     controls.textContent = "Все места заняты. Вы можете смотреть игру.";
   } else {
     const field = document.createElement("input");
